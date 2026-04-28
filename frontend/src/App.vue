@@ -224,27 +224,45 @@
       <div v-else class="container grid-container">
         <div class="config-panel">
           <div class="card">
-            <h3>生成模式</h3>
+            <h3>字帖类型</h3>
             <div class="toggle-group">
               <div 
-                :class="['toggle-item', { active: mode === 'grade' }]"
-                @click="mode = 'grade'"
+                :class="['toggle-item', { active: practiceType === 'chinese' }]"
+                @click="practiceType = 'chinese'"
               >
-                按年级
+                汉字字帖
               </div>
               <div 
-                :class="['toggle-item', { active: mode === 'random' }]"
-                @click="mode = 'random'"
+                :class="['toggle-item', { active: practiceType === 'math' }]"
+                @click="practiceType = 'math'"
               >
-                随机生成
-              </div>
-              <div 
-                :class="['toggle-item', { active: mode === 'custom' }]"
-                @click="mode = 'custom'"
-              >
-                自定义输入
+                数学练习
               </div>
             </div>
+
+            <template v-if="practiceType === 'chinese'">
+              <div class="divider"></div>
+              <h3>生成模式</h3>
+              <div class="toggle-group">
+                <div 
+                  :class="['toggle-item', { active: mode === 'grade' }]"
+                  @click="mode = 'grade'"
+                >
+                  按年级
+                </div>
+                <div 
+                  :class="['toggle-item', { active: mode === 'random' }]"
+                  @click="mode = 'random'"
+                >
+                  随机生成
+                </div>
+                <div 
+                  :class="['toggle-item', { active: mode === 'custom' }]"
+                  @click="mode = 'custom'"
+                >
+                  自定义输入
+                </div>
+              </div>
 
             <div v-if="mode === 'grade'" class="form-section">
               <div class="divider"></div>
@@ -404,6 +422,127 @@
                 class="slider"
               >
             </div>
+            </template>
+
+            <template v-else-if="practiceType === 'math'">
+              <div class="divider"></div>
+              <h3>运算类型</h3>
+              <div class="form-group">
+                <p class="hint">可单选一种类型，也可混合两种类型</p>
+                <div class="operation-options">
+                  <div 
+                    :class="['operation-option', { selected: selectedOperations.includes('add') }]"
+                    @click="toggleOperation('add')"
+                  >
+                    <span class="operation-icon">➕</span>
+                    <span>加法</span>
+                  </div>
+                  <div 
+                    :class="['operation-option', { selected: selectedOperations.includes('subtract') }]"
+                    @click="toggleOperation('subtract')"
+                  >
+                    <span class="operation-icon">➖</span>
+                    <span>减法</span>
+                  </div>
+                  <div 
+                    :class="['operation-option', { selected: selectedOperations.includes('multiply') }]"
+                    @click="toggleOperation('multiply')"
+                  >
+                    <span class="operation-icon">✖️</span>
+                    <span>乘法</span>
+                  </div>
+                  <div 
+                    :class="['operation-option', { selected: selectedOperations.includes('divide') }]"
+                    @click="toggleOperation('divide')"
+                  >
+                    <span class="operation-icon">➗</span>
+                    <span>除法</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+              <h3>显示格式</h3>
+              <div class="form-group">
+                <label class="label">计算方式</label>
+                <div class="toggle-group">
+                  <div 
+                    :class="['toggle-item', { active: mathLayout === 'horizontal' }]"
+                    @click="mathLayout = 'horizontal'"
+                  >
+                    横式
+                  </div>
+                  <div 
+                    :class="['toggle-item', { active: mathLayout === 'vertical' }]"
+                    @click="mathLayout = 'vertical'"
+                  >
+                    竖式
+                  </div>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+              <h3>题目设置</h3>
+              <div class="form-group">
+                <label class="label">题目数量 ({{ mathCount }})</label>
+                <input 
+                  type="range" 
+                  v-model="mathCount" 
+                  min="10" 
+                  max="100" 
+                  class="slider"
+                >
+              </div>
+
+              <div class="form-group">
+                <label class="label">最大数值 ({{ mathMaxNum }})</label>
+                <input 
+                  type="range" 
+                  v-model="mathMaxNum" 
+                  min="10" 
+                  max="1000" 
+                  step="10"
+                  class="slider"
+                >
+                <p class="hint">乘法和除法将使用 1-9 的乘数</p>
+              </div>
+
+              <div class="form-group">
+                <div class="checkbox-item">
+                  <input type="checkbox" id="allowNegative" v-model="allowNegative">
+                  <label for="allowNegative">减法允许负数结果</label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <div class="checkbox-item">
+                  <input type="checkbox" id="showAnswer" v-model="showAnswer">
+                  <label for="showAnswer">显示答案</label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="label">每页列数 ({{ mathCols }})</label>
+                <input 
+                  type="range" 
+                  v-model="mathCols" 
+                  min="2" 
+                  max="5" 
+                  class="slider"
+                >
+              </div>
+
+              <div class="form-group">
+                <label class="label">每页行数 ({{ mathRows }})</label>
+                <input 
+                  type="range" 
+                  v-model="mathRows" 
+                  min="4" 
+                  max="15" 
+                  class="slider"
+                >
+              </div>
+            </template>
 
             <div class="divider"></div>
             <button class="btn btn-primary generate-btn" @click="generatePractice" :disabled="isGenerating">
@@ -597,6 +736,7 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import api from './api'
 
+const practiceType = ref('chinese')
 const mode = ref('grade')
 const selectedGrade = ref('')
 const charCount = ref(20)
@@ -608,6 +748,28 @@ const isOutline = ref(false)
 const showPinyin = ref(true)
 const cols = ref(8)
 const rows = ref(10)
+
+const selectedOperations = ref(['add'])
+const mathLayout = ref('horizontal')
+const mathCount = ref(30)
+const mathMaxNum = ref(100)
+const allowNegative = ref(false)
+const showAnswer = ref(false)
+const mathCols = ref(3)
+const mathRows = ref(8)
+
+const toggleOperation = (op) => {
+  const idx = selectedOperations.value.indexOf(op)
+  if (idx > -1) {
+    if (selectedOperations.value.length > 1) {
+      selectedOperations.value.splice(idx, 1)
+    }
+  } else {
+    if (selectedOperations.value.length < 2) {
+      selectedOperations.value.push(op)
+    }
+  }
+}
 
 const grades = ref([])
 const selectedCharacters = ref([])
@@ -696,50 +858,73 @@ const generatePractice = async () => {
   
   try {
     let response
-    const config = {
-      grid_type: gridType.value,
-      char_size: charSize.value,
-      spacing: spacing.value,
-      is_outline: isOutline.value,
-      show_pinyin: showPinyin.value,
-      cols: cols.value,
-      rows: rows.value
-    }
 
-    if (mode.value === 'grade') {
-      response = await api.generatePractice({
-        mode: 'grade',
-        grade_id: selectedGrade.value,
-        count: charCount.value,
-        ...config
-      })
-    } else if (mode.value === 'random') {
-      const params = {
-        mode: 'random',
-        count: charCount.value,
-        ...config
-      }
-      if (selectedGrade.value) {
-        params.grade_id = selectedGrade.value
-      }
-      response = await api.generatePractice(params)
-    } else if (mode.value === 'custom') {
-      const chars = customText.value.replace(/\s/g, '').split('')
-      if (chars.length === 0) {
-        alert('请输入汉字')
+    if (practiceType.value === 'math') {
+      if (selectedOperations.value.length === 0) {
+        alert('请至少选择一种运算类型')
         isGenerating.value = false
         return
       }
+
       response = await api.generatePractice({
-        mode: 'custom',
-        chars: chars,
-        ...config
+        mode: 'math',
+        operations: selectedOperations.value,
+        count: mathCount.value,
+        max_num: mathMaxNum.value,
+        allow_negative: allowNegative.value,
+        layout: mathLayout.value,
+        show_answer: showAnswer.value,
+        char_size: charSize.value,
+        spacing: spacing.value,
+        cols: mathCols.value,
+        rows: mathRows.value
       })
+    } else {
+      const config = {
+        grid_type: gridType.value,
+        char_size: charSize.value,
+        spacing: spacing.value,
+        is_outline: isOutline.value,
+        show_pinyin: showPinyin.value,
+        cols: cols.value,
+        rows: rows.value
+      }
+
+      if (mode.value === 'grade') {
+        response = await api.generatePractice({
+          mode: 'grade',
+          grade_id: selectedGrade.value,
+          count: charCount.value,
+          ...config
+        })
+      } else if (mode.value === 'random') {
+        const params = {
+          mode: 'random',
+          count: charCount.value,
+          ...config
+        }
+        if (selectedGrade.value) {
+          params.grade_id = selectedGrade.value
+        }
+        response = await api.generatePractice(params)
+      } else if (mode.value === 'custom') {
+        const chars = customText.value.replace(/\s/g, '').split('')
+        if (chars.length === 0) {
+          alert('请输入汉字')
+          isGenerating.value = false
+          return
+        }
+        response = await api.generatePractice({
+          mode: 'custom',
+          chars: chars,
+          ...config
+        })
+      }
     }
 
     selectedCharacters.value = response.data.characters
 
-    if (currentUser.value) {
+    if (currentUser.value && practiceType.value === 'chinese') {
       const foundIds = response.data.characters
         .filter(c => c.found && c.id)
         .map(c => c.id)
@@ -1918,6 +2103,43 @@ const clearAllHistory = async () => {
   font-size: 14px;
   color: var(--text-secondary);
   margin-bottom: 0;
+}
+
+.operation-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.operation-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 12px;
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.operation-option:hover {
+  border-color: var(--primary-light);
+  background-color: rgba(76, 175, 80, 0.05);
+}
+
+.operation-option.selected {
+  border-color: var(--primary-color);
+  background-color: rgba(76, 175, 80, 0.1);
+}
+
+.operation-icon {
+  font-size: 24px;
+}
+
+.operation-option span:last-child {
+  font-size: 14px;
+  color: var(--text-primary);
 }
 
 @media (max-width: 1024px) {

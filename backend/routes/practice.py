@@ -6,6 +6,68 @@ import json
 
 bp = Blueprint('practice', __name__)
 
+OPERATION_TYPES = {
+    'add': {'symbol': '+', 'name': '加法'},
+    'subtract': {'symbol': '-', 'name': '减法'},
+    'multiply': {'symbol': '×', 'name': '乘法'},
+    'divide': {'symbol': '÷', 'name': '除法'}
+}
+
+def generate_math_question(operation, max_num=100, allow_negative=False):
+    """生成数学练习题"""
+    if operation == 'add':
+        a = random.randint(1, max_num)
+        b = random.randint(1, max_num)
+        return {
+            'num1': a,
+            'num2': b,
+            'operation': 'add',
+            'symbol': '+',
+            'answer': a + b
+        }
+    
+    elif operation == 'subtract':
+        a = random.randint(1, max_num)
+        b = random.randint(1, max_num)
+        if allow_negative:
+            if random.choice([True, False]):
+                a, b = b, a
+        else:
+            if a < b:
+                a, b = b, a
+        return {
+            'num1': a,
+            'num2': b,
+            'operation': 'subtract',
+            'symbol': '-',
+            'answer': a - b
+        }
+    
+    elif operation == 'multiply':
+        a = random.randint(1, 9)
+        b = random.randint(1, 9)
+        return {
+            'num1': a,
+            'num2': b,
+            'operation': 'multiply',
+            'symbol': '×',
+            'answer': a * b
+        }
+    
+    elif operation == 'divide':
+        b = random.randint(1, 9)
+        answer = random.randint(1, 9)
+        a = b * answer
+        return {
+            'num1': a,
+            'num2': b,
+            'operation': 'divide',
+            'symbol': '÷',
+            'answer': answer
+        }
+    
+    return None
+
 def add_history_record(user_id, action, characters, config):
     try:
         characters_json = json.dumps(characters, ensure_ascii=False)
@@ -84,36 +146,83 @@ def generate_practice():
                 characters.append(character)
             else:
                 characters.append({'char': char_text, 'found': False})
+    
+    elif mode == 'math':
+        operations = data.get('operations', ['add'])
+        count = data.get('count', 20)
+        max_num = data.get('max_num', 100)
+        allow_negative = data.get('allow_negative', False)
+        layout = data.get('layout', 'horizontal')
+        
+        if not operations or len(operations) == 0:
+            return jsonify({'error': '请至少选择一种运算类型'}), 400
+        
+        if len(operations) > 2:
+            return jsonify({'error': '最多只能选择两种运算类型混合'}), 400
+        
+        for op in operations:
+            if op not in OPERATION_TYPES:
+                return jsonify({'error': f'无效的运算类型: {op}'}), 400
+        
+        questions = []
+        for _ in range(count):
+            selected_op = random.choice(operations)
+            question = generate_math_question(selected_op, max_num, allow_negative)
+            if question:
+                question['layout'] = layout
+                questions.append(question)
+        
+        characters = questions
+    
     else:
         return jsonify({'error': '无效的生成模式'}), 400
     
-    config = {
-        'grid_type': data.get('grid_type', 'tian'),
-        'char_size': data.get('char_size', 100),
-        'spacing': data.get('spacing', 10),
-        'is_outline': data.get('is_outline', False),
-        'show_pinyin': data.get('show_pinyin', True),
-        'show_stroke_order': data.get('show_stroke_order', False),
-        'cols': data.get('cols', 8),
-        'rows': data.get('rows', 10)
-    }
+    if mode == 'math':
+        config = {
+            'mode': 'math',
+            'operations': data.get('operations', ['add']),
+            'count': data.get('count', 20),
+            'max_num': data.get('max_num', 100),
+            'allow_negative': data.get('allow_negative', False),
+            'layout': data.get('layout', 'horizontal'),
+            'char_size': data.get('char_size', 100),
+            'spacing': data.get('spacing', 10),
+            'show_answer': data.get('show_answer', False),
+            'cols': data.get('cols', 3),
+            'rows': data.get('rows', 8)
+        }
+    else:
+        config = {
+            'mode': 'chinese',
+            'grid_type': data.get('grid_type', 'tian'),
+            'char_size': data.get('char_size', 100),
+            'spacing': data.get('spacing', 10),
+            'is_outline': data.get('is_outline', False),
+            'show_pinyin': data.get('show_pinyin', True),
+            'show_stroke_order': data.get('show_stroke_order', False),
+            'cols': data.get('cols', 8),
+            'rows': data.get('rows', 10)
+        }
     
     result = []
-    for char in characters:
-        if hasattr(char, 'id'):
-            result.append({
-                'id': char.id,
-                'char': char.char,
-                'pinyin': char.pinyin,
-                'stroke_count': char.stroke_count,
-                'strokes': [{
-                    'order': s.stroke_order,
-                    'name': s.stroke_name
-                } for s in char.strokes] if hasattr(char, 'strokes') else [],
-                'found': True
-            })
-        else:
-            result.append(char)
+    if mode == 'math':
+        result = characters
+    else:
+        for char in characters:
+            if hasattr(char, 'id'):
+                result.append({
+                    'id': char.id,
+                    'char': char.char,
+                    'pinyin': char.pinyin,
+                    'stroke_count': char.stroke_count,
+                    'strokes': [{
+                        'order': s.stroke_order,
+                        'name': s.stroke_name
+                    } for s in char.strokes] if hasattr(char, 'strokes') else [],
+                    'found': True
+                })
+            else:
+                result.append(char)
     
     user_id = get_jwt_identity()
     if user_id:
@@ -139,33 +248,24 @@ def preview_practice():
     characters = data.get('characters', [])
     config = data.get('config', {})
     
-    grid_type = config.get('grid_type', 'tian')
-    char_size = config.get('char_size', 100)
-    spacing = config.get('spacing', 10)
-    is_outline = config.get('is_outline', False)
-    show_pinyin = config.get('show_pinyin', True)
+    mode = config.get('mode', 'chinese')
     cols = config.get('cols', 8)
     rows = config.get('rows', 10)
     
-    total_chars = cols * rows
-    display_chars = characters[:total_chars]
+    total_items = cols * rows
+    display_items = characters[:total_items]
     
-    while len(display_chars) < total_chars:
-        display_chars.append({'char': '', 'found': True})
+    while len(display_items) < total_items:
+        display_items.append({})
     
-    svg_content = generate_svg_preview(display_chars, config, cols, rows)
+    if mode == 'math':
+        svg_content = generate_math_svg_preview(display_items, config, cols, rows)
+    else:
+        svg_content = generate_svg_preview(display_items, config, cols, rows)
     
     return jsonify({
         'svg': svg_content,
-        'config': {
-            'grid_type': grid_type,
-            'char_size': char_size,
-            'spacing': spacing,
-            'is_outline': is_outline,
-            'show_pinyin': show_pinyin,
-            'cols': cols,
-            'rows': rows
-        }
+        'config': config
     })
 
 def generate_svg_preview(characters, config, cols, rows):
@@ -240,3 +340,129 @@ def draw_grid(svg_parts, x, y, size, grid_type):
                         f'stroke="{center_color}" stroke-width="0.8" stroke-dasharray="3,3"/>')
         svg_parts.append(f'<line x1="{x + size}" y1="{y}" x2="{x}" y2="{y + size}" '
                         f'stroke="{center_color}" stroke-width="0.8" stroke-dasharray="3,3"/>')
+
+def generate_math_svg_preview(questions, config, cols, rows):
+    char_size = config.get('char_size', 100)
+    spacing = config.get('spacing', 10)
+    layout = config.get('layout', 'horizontal')
+    show_answer = config.get('show_answer', False)
+    
+    if layout == 'vertical':
+        cell_width = char_size * 2
+        cell_height = char_size * 1.8
+    else:
+        cell_width = char_size * 2.5
+        cell_height = char_size * 0.8
+    
+    total_width = cell_width * cols + spacing
+    total_height = cell_height * rows + spacing
+    
+    svg_parts = []
+    svg_parts.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_width}" height="{total_height}" viewBox="0 0 {total_width} {total_height}">')
+    svg_parts.append(f'<rect x="0" y="0" width="{total_width}" height="{total_height}" fill="white"/>')
+    
+    for row in range(rows):
+        for col in range(cols):
+            idx = row * cols + col
+            if idx >= len(questions):
+                continue
+            
+            question = questions[idx]
+            if not question or 'num1' not in question:
+                continue
+            
+            x = col * cell_width + spacing
+            y = row * cell_height + spacing
+            
+            if layout == 'vertical':
+                draw_vertical_question(svg_parts, question, x, y, char_size, show_answer)
+            else:
+                draw_horizontal_question(svg_parts, question, x, y, char_size, show_answer)
+    
+    svg_parts.append('</svg>')
+    return ''.join(svg_parts)
+
+def draw_horizontal_question(svg_parts, question, x, y, size, show_answer):
+    num1 = question.get('num1', 0)
+    num2 = question.get('num2', 0)
+    symbol = question.get('symbol', '+')
+    answer = question.get('answer', 0)
+    
+    font_size = size * 0.35
+    text_color = "#333333"
+    
+    svg_parts.append(f'<text x="{x}" y="{y + font_size}" '
+                    f'font-family="Arial, sans-serif" '
+                    f'font-size="{font_size}" '
+                    f'fill="{text_color}">{num1}</text>')
+    
+    svg_parts.append(f'<text x="{x + font_size * 1.2}" y="{y + font_size}" '
+                    f'font-family="Arial, sans-serif" '
+                    f'font-size="{font_size}" '
+                    f'fill="{text_color}">{symbol}</text>')
+    
+    svg_parts.append(f'<text x="{x + font_size * 2.2}" y="{y + font_size}" '
+                    f'font-family="Arial, sans-serif" '
+                    f'font-size="{font_size}" '
+                    f'fill="{text_color}">{num2}</text>')
+    
+    svg_parts.append(f'<text x="{x + font_size * 3.2}" y="{y + font_size}" '
+                    f'font-family="Arial, sans-serif" '
+                    f'font-size="{font_size}" '
+                    f'fill="{text_color}">=</text>')
+    
+    if show_answer:
+        svg_parts.append(f'<text x="{x + font_size * 4.0}" y="{y + font_size}" '
+                        f'font-family="Arial, sans-serif" '
+                        f'font-size="{font_size}" '
+                        f'fill="{text_color}">{answer}</text>')
+    else:
+        svg_parts.append(f'<line x1="{x + font_size * 3.8}" y1="{y + font_size - 2}" '
+                        f'x2="{x + font_size * 5.2}" y2="{y + font_size - 2}" '
+                        f'stroke="#999999" stroke-width="1.5"/>')
+
+def draw_vertical_question(svg_parts, question, x, y, size, show_answer):
+    num1 = question.get('num1', 0)
+    num2 = question.get('num2', 0)
+    symbol = question.get('symbol', '+')
+    answer = question.get('answer', 0)
+    
+    font_size = size * 0.35
+    text_color = "#333333"
+    
+    num1_str = str(num1)
+    num2_str = str(num2)
+    answer_str = str(answer)
+    
+    max_len = max(len(num1_str), len(num2_str), len(answer_str))
+    
+    def get_x_pos(num_str, base_x):
+        padding = (max_len - len(num_str)) * font_size * 0.7
+        return base_x + padding
+    
+    svg_parts.append(f'<text x="{get_x_pos(num1_str, x)}" y="{y + font_size}" '
+                    f'font-family="Arial, sans-serif" '
+                    f'font-size="{font_size}" '
+                    f'fill="{text_color}">{num1_str}</text>')
+    
+    svg_parts.append(f'<text x="{x}" y="{y + font_size * 2.1}" '
+                    f'font-family="Arial, sans-serif" '
+                    f'font-size="{font_size}" '
+                    f'fill="{text_color}">{symbol}</text>')
+    
+    svg_parts.append(f'<text x="{get_x_pos(num2_str, x)}" y="{y + font_size * 2.1}" '
+                    f'font-family="Arial, sans-serif" '
+                    f'font-size="{font_size}" '
+                    f'fill="{text_color}">{num2_str}</text>')
+    
+    line_x_start = x - font_size * 0.3
+    line_x_end = x + max_len * font_size * 0.7 + font_size * 0.3
+    svg_parts.append(f'<line x1="{line_x_start}" y1="{y + font_size * 2.5}" '
+                    f'x2="{line_x_end}" y2="{y + font_size * 2.5}" '
+                    f'stroke="#333333" stroke-width="1.5"/>')
+    
+    if show_answer:
+        svg_parts.append(f'<text x="{get_x_pos(answer_str, x)}" y="{y + font_size * 3.6}" '
+                        f'font-family="Arial, sans-serif" '
+                        f'font-size="{font_size}" '
+                        f'fill="{text_color}">{answer_str}</text>')
