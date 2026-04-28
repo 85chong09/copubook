@@ -18,17 +18,17 @@ api.interceptors.response.use(
 
 export default {
   getGrades() {
-    return api.get('/grades')
+    return api.get('grades')
   },
 
   getGradeCharacters(gradeId, page = 1, perPage = 20) {
-    return api.get(`/grades/${gradeId}/characters`, {
+    return api.get(`grades/${gradeId}/characters`, {
       params: { page, per_page: perPage }
     })
   },
 
   searchCharacter(char) {
-    return api.get('/characters/search', {
+    return api.get('characters/search', {
       params: { q: char }
     })
   },
@@ -38,18 +38,18 @@ export default {
     if (gradeId) {
       params.grade_id = gradeId
     }
-    return api.get('/characters/random', { params })
+    return api.get('characters/random', { params })
   },
 
   getBatchCharacters(chars) {
-    return api.post('/characters/batch', { chars })
+    return api.post('characters/batch', { chars })
   },
 
   generatePractice(data) {
-    return api.post('/practice/generate', data)
+    return api.post('practice/generate', data)
   },
 
   previewPractice(data) {
-    return api.post('/practice/preview', data)
+    return api.post('practice/preview', data)
   }
 }

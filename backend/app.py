@@ -12,7 +12,10 @@ db.init_app(app)
 with app.app_context():
     db.create_all()
 
-from routes import characters, practice
+from routes import characters_bp, practice_bp
+
+app.register_blueprint(characters_bp)
+app.register_blueprint(practice_bp)
 
 @app.route('/api/health', methods=['GET'])
 def health():
