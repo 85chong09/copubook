@@ -1965,3 +1965,4 @@ const clearAllHistory = async () => {
     max-width: none;
   }
 }
+</style>
