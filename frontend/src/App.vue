@@ -241,7 +241,7 @@
                 <div 
                   v-for="(char, index) in selectedCharacters" 
                   :key="index"
-                  :class="['char-item', { not-found: !char.found }]"
+                  :class="['char-item', { 'not-found': !char.found }]"
                 >
                   <span class="char-text">{{ char.char }}</span>
                   <span v-if="char.pinyin" class="char-pinyin">{{ char.pinyin }}</span>
