@@ -436,9 +436,11 @@ def draw_vertical_question(svg_parts, question, x, y, size, show_answer):
     
     max_len = max(len(num1_str), len(num2_str), len(answer_str))
     
+    symbol_offset = font_size * 0.8
+    
     def get_x_pos(num_str, base_x):
         padding = (max_len - len(num_str)) * font_size * 0.7
-        return base_x + padding
+        return base_x + symbol_offset + padding
     
     svg_parts.append(f'<text x="{get_x_pos(num1_str, x)}" y="{y + font_size}" '
                     f'font-family="Arial, sans-serif" '
@@ -456,7 +458,7 @@ def draw_vertical_question(svg_parts, question, x, y, size, show_answer):
                     f'fill="{text_color}">{num2_str}</text>')
     
     line_x_start = x - font_size * 0.3
-    line_x_end = x + max_len * font_size * 0.7 + font_size * 0.3
+    line_x_end = x + symbol_offset + max_len * font_size * 0.7 + font_size * 0.3
     svg_parts.append(f'<line x1="{line_x_start}" y1="{y + font_size * 2.5}" '
                     f'x2="{line_x_end}" y2="{y + font_size * 2.5}" '
                     f'stroke="#333333" stroke-width="1.5"/>')
