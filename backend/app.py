@@ -1,10 +1,13 @@
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+from flask_jwt_extended import JWTManager
 from config import Config
 
 app = Flask(__name__)
 app.config.from_object(Config)
 CORS(app)
+
+jwt = JWTManager(app)
 
 from models import db
 db.init_app(app)
@@ -12,10 +15,13 @@ db.init_app(app)
 with app.app_context():
     db.create_all()
 
-from routes import characters_bp, practice_bp
+from routes import characters_bp, practice_bp, auth_bp, favorites_bp, history_bp
 
 app.register_blueprint(characters_bp)
 app.register_blueprint(practice_bp)
+app.register_blueprint(auth_bp)
+app.register_blueprint(favorites_bp)
+app.register_blueprint(history_bp)
 
 @app.route('/api/health', methods=['GET'])
 def health():

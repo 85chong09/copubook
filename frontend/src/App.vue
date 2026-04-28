@@ -2,16 +2,226 @@
   <div class="app">
     <header class="header">
       <div class="header-content">
-        <h1 class="logo">
-          <span class="logo-icon">📝</span>
-          字帖生成器
-        </h1>
-        <p class="subtitle">智能练字，轻松书写</p>
+        <div class="header-left">
+          <h1 class="logo">
+            <span class="logo-icon">📝</span>
+            字帖生成器
+          </h1>
+          <p class="subtitle">智能练字，轻松书写</p>
+        </div>
+        <div class="header-right">
+          <div v-if="currentUser" class="user-info">
+            <span class="welcome-text">欢迎, {{ currentUser.username }}</span>
+            <div class="user-menu">
+              <button class="btn btn-icon" @click="showUserMenu = !showUserMenu">
+                <span class="user-avatar">{{ currentUser.username.charAt(0).toUpperCase() }}</span>
+              </button>
+              <div v-if="showUserMenu" class="dropdown-menu">
+                <button class="dropdown-item" @click="openTab('favorites')">
+                  <span>⭐</span> 我的收藏
+                </button>
+                <button class="dropdown-item" @click="openTab('history')">
+                  <span>📋</span> 历史记录
+                </button>
+                <div class="dropdown-divider"></div>
+                <button class="dropdown-item logout" @click="handleLogout">
+                  <span>🚪</span> 退出登录
+                </button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="auth-buttons">
+            <button class="btn btn-outline" @click="showLoginModal = true">登录</button>
+            <button class="btn btn-primary" @click="showRegisterModal = true">注册</button>
+          </div>
+        </div>
       </div>
     </header>
 
+    <div class="tab-nav" v-if="currentTab">
+      <div class="container">
+        <button class="tab-item" :class="{ active: currentTab === 'favorites' }" @click="openTab('favorites')">
+          ⭐ 我的收藏
+        </button>
+        <button class="tab-item" :class="{ active: currentTab === 'history' }" @click="openTab('history')">
+          📋 历史记录
+        </button>
+        <button class="tab-item close-tab" @click="closeTab">
+          ✕ 关闭
+        </button>
+      </div>
+    </div>
+
     <main class="main-content">
-      <div class="container grid-container">
+      <div v-if="currentTab === 'favorites'" class="container favorites-page">
+        <div class="card">
+          <div class="page-header">
+            <h2>我的收藏</h2>
+            <div class="favorites-actions">
+              <button 
+                v-if="selectedFavorites.length > 0" 
+                class="btn btn-outline danger" 
+                @click="batchRemoveFavorites"
+              >
+                批量取消收藏 ({{ selectedFavorites.length }})
+              </button>
+              <button 
+                v-if="favorites.length > 0" 
+                class="btn btn-secondary" 
+                @click="generateFromFavorites"
+              >
+                从收藏生成字帖
+              </button>
+            </div>
+          </div>
+
+          <div v-if="favoritesLoading" class="loading-state">
+            <div class="spinner"></div>
+            <p>加载中...</p>
+          </div>
+
+          <div v-else-if="favorites.length === 0" class="empty-state">
+            <div class="empty-icon">📭</div>
+            <p>暂无收藏的汉字</p>
+            <p class="hint">生成字帖后可以收藏常用字</p>
+          </div>
+
+          <div v-else class="favorites-grid">
+            <div 
+              v-for="fav in favorites" 
+              :key="fav.id"
+              :class="['favorite-item', { selected: selectedFavorites.includes(fav.character.id) }]"
+              @click="toggleFavoriteSelection(fav.character.id)"
+            >
+              <div class="favorite-checkbox">
+                <input 
+                  type="checkbox" 
+                  :checked="selectedFavorites.includes(fav.character.id)"
+                  @click.stop
+                >
+              </div>
+              <div class="favorite-char">
+                <span class="char-text">{{ fav.character.char }}</span>
+                <span class="char-pinyin">{{ fav.character.pinyin }}</span>
+              </div>
+              <div class="favorite-info">
+                <span class="stroke-count">{{ fav.character.stroke_count }} 画</span>
+              </div>
+              <button class="btn btn-icon remove-fav" @click.stop="removeFavorite(fav.character.id)">
+                ❌
+              </button>
+            </div>
+          </div>
+
+          <div v-if="favoritesTotal > 0" class="pagination">
+            <button 
+              class="btn btn-secondary" 
+              :disabled="favoritesPage <= 1" 
+              @click="loadFavorites(favoritesPage - 1)"
+            >
+              上一页
+            </button>
+            <span class="page-info">第 {{ favoritesPage }} 页 / 共 {{ Math.ceil(favoritesTotal / 20) }} 页</span>
+            <button 
+              class="btn btn-secondary" 
+              :disabled="favoritesPage >= Math.ceil(favoritesTotal / 20)" 
+              @click="loadFavorites(favoritesPage + 1)"
+            >
+              下一页
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div v-else-if="currentTab === 'history'" class="container history-page">
+        <div class="card">
+          <div class="page-header">
+            <h2>历史记录</h2>
+            <div class="history-actions">
+              <div class="history-stats" v-if="historyStats">
+                <span class="stat-item">总计: {{ historyStats.total_count }} 次</span>
+                <span class="stat-item">近7天: {{ historyStats.last_seven_days_count }} 次</span>
+              </div>
+              <button 
+                v-if="history.length > 0" 
+                class="btn btn-outline danger" 
+                @click="clearAllHistory"
+              >
+                清空历史
+              </button>
+            </div>
+          </div>
+
+          <div v-if="historyLoading" class="loading-state">
+            <div class="spinner"></div>
+            <p>加载中...</p>
+          </div>
+
+          <div v-else-if="history.length === 0" class="empty-state">
+            <div class="empty-icon">📭</div>
+            <p>暂无历史记录</p>
+            <p class="hint">登录后生成字帖会自动记录到历史</p>
+          </div>
+
+          <div v-else class="history-list">
+            <div 
+              v-for="item in history" 
+              :key="item.id"
+              class="history-item"
+            >
+              <div class="history-header">
+                <span class="history-time">{{ formatTime(item.created_at) }}</span>
+                <div class="history-actions">
+                  <button class="btn btn-outline small" @click="reuseHistory(item)">
+                    重新生成
+                  </button>
+                  <button class="btn btn-icon danger" @click="deleteHistoryItem(item.id)">
+                    🗑️
+                  </button>
+                </div>
+              </div>
+              <div class="history-chars">
+                <span 
+                  v-for="(char, idx) in item.characters.slice(0, 10)" 
+                  :key="idx"
+                  :class="['char-badge', { 'not-found': !char.found }]"
+                >
+                  {{ char.char }}
+                </span>
+                <span v-if="item.characters.length > 10" class="char-more">
+                  +{{ item.characters.length - 10 }} 更多
+                </span>
+              </div>
+              <div v-if="item.config" class="history-config">
+                <span class="config-item">格线: {{ getGridTypeName(item.config.grid_type) }}</span>
+                <span class="config-item">大小: {{ item.config.char_size }}px</span>
+                <span class="config-item" v-if="item.config.is_outline">空心字</span>
+                <span class="config-item" v-if="item.config.show_pinyin">显示拼音</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="historyTotal > 0" class="pagination">
+            <button 
+              class="btn btn-secondary" 
+              :disabled="historyPage <= 1" 
+              @click="loadHistory(historyPage - 1)"
+            >
+              上一页
+            </button>
+            <span class="page-info">第 {{ historyPage }} 页 / 共 {{ Math.ceil(historyTotal / 20) }} 页</span>
+            <button 
+              class="btn btn-secondary" 
+              :disabled="historyPage >= Math.ceil(historyTotal / 20)" 
+              @click="loadHistory(historyPage + 1)"
+            >
+              下一页
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="container grid-container">
         <div class="config-panel">
           <div class="card">
             <h3>生成模式</h3>
@@ -236,7 +446,16 @@
             </div>
 
             <div v-if="selectedCharacters.length > 0" class="characters-list">
-              <h4>已选汉字 ({{ selectedCharacters.length }})</h4>
+              <div class="list-header">
+                <h4>已选汉字 ({{ selectedCharacters.length }})</h4>
+                <button 
+                  v-if="currentUser" 
+                  class="btn btn-outline small" 
+                  @click="batchAddFavorites"
+                >
+                  全部收藏
+                </button>
+              </div>
               <div class="char-grid">
                 <div 
                   v-for="(char, index) in selectedCharacters" 
@@ -246,6 +465,14 @@
                   <span class="char-text">{{ char.char }}</span>
                   <span v-if="char.pinyin" class="char-pinyin">{{ char.pinyin }}</span>
                   <span v-if="!char.found" class="char-not-found">未收录</span>
+                  <button 
+                    v-if="currentUser && char.found && char.id" 
+                    class="btn btn-icon fav-btn"
+                    :class="{ 'is-fav': favoriteMap[char.id] }"
+                    @click="toggleFavorite(char.id)"
+                  >
+                    {{ favoriteMap[char.id] ? '⭐' : '☆' }}
+                  </button>
                 </div>
               </div>
             </div>
@@ -259,11 +486,115 @@
         <p>字帖生成器 - 智能练字工具</p>
       </div>
     </footer>
+
+    <div v-if="showLoginModal" class="modal-overlay" @click.self="closeLoginModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>登录</h3>
+          <button class="btn btn-icon close-btn" @click="closeLoginModal">✕</button>
+        </div>
+        <div class="modal-body">
+          <form @submit.prevent="handleLogin">
+            <div class="form-group">
+              <label class="label">用户名/邮箱</label>
+              <input 
+                type="text" 
+                v-model="loginForm.login_identifier" 
+                placeholder="请输入用户名或邮箱"
+                class="form-input"
+                required
+              >
+            </div>
+            <div class="form-group">
+              <label class="label">密码</label>
+              <input 
+                type="password" 
+                v-model="loginForm.password" 
+                placeholder="请输入密码"
+                class="form-input"
+                required
+              >
+            </div>
+            <div v-if="loginError" class="error-message">{{ loginError }}</div>
+            <button type="submit" class="btn btn-primary btn-block" :disabled="isLoggingIn">
+              {{ isLoggingIn ? '登录中...' : '登录' }}
+            </button>
+          </form>
+          <div class="modal-footer">
+            <p>还没有账号？<button class="link-btn" @click="switchToRegister">立即注册</button></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="showRegisterModal" class="modal-overlay" @click.self="closeRegisterModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>注册</h3>
+          <button class="btn btn-icon close-btn" @click="closeRegisterModal">✕</button>
+        </div>
+        <div class="modal-body">
+          <form @submit.prevent="handleRegister">
+            <div class="form-group">
+              <label class="label">用户名</label>
+              <input 
+                type="text" 
+                v-model="registerForm.username" 
+                placeholder="3-20个字符，支持字母、数字、下划线和中文"
+                class="form-input"
+                required
+              >
+              <p v-if="registerErrors.username" class="field-error">{{ registerErrors.username }}</p>
+            </div>
+            <div class="form-group">
+              <label class="label">邮箱</label>
+              <input 
+                type="email" 
+                v-model="registerForm.email" 
+                placeholder="请输入邮箱地址"
+                class="form-input"
+                required
+              >
+              <p v-if="registerErrors.email" class="field-error">{{ registerErrors.email }}</p>
+            </div>
+            <div class="form-group">
+              <label class="label">密码</label>
+              <input 
+                type="password" 
+                v-model="registerForm.password" 
+                placeholder="至少6位字符"
+                class="form-input"
+                required
+              >
+              <p v-if="registerErrors.password" class="field-error">{{ registerErrors.password }}</p>
+            </div>
+            <div class="form-group">
+              <label class="label">确认密码</label>
+              <input 
+                type="password" 
+                v-model="registerForm.confirmPassword" 
+                placeholder="请再次输入密码"
+                class="form-input"
+                required
+              >
+              <p v-if="registerErrors.confirmPassword" class="field-error">{{ registerErrors.confirmPassword }}</p>
+            </div>
+            <div v-if="registerError" class="error-message">{{ registerError }}</div>
+            <button type="submit" class="btn btn-primary btn-block" :disabled="isRegistering">
+              {{ isRegistering ? '注册中...' : '注册' }}
+            </button>
+          </form>
+          <div class="modal-footer">
+            <p>已有账号？<button class="link-btn" @click="switchToLogin">立即登录</button></p>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import api from './api'
 
 const mode = ref('grade')
@@ -284,6 +615,53 @@ const previewSVG = ref('')
 const isGenerating = ref(false)
 const previewContainer = ref(null)
 
+const currentUser = ref(null)
+const showUserMenu = ref(false)
+const currentTab = ref(null)
+
+const showLoginModal = ref(false)
+const showRegisterModal = ref(false)
+const isLoggingIn = ref(false)
+const isRegistering = ref(false)
+const loginError = ref('')
+const registerError = ref('')
+const loginForm = ref({
+  login_identifier: '',
+  password: ''
+})
+const registerForm = ref({
+  username: '',
+  email: '',
+  password: '',
+  confirmPassword: ''
+})
+const registerErrors = ref({})
+
+const favorites = ref([])
+const favoritesLoading = ref(false)
+const favoritesPage = ref(1)
+const favoritesTotal = ref(0)
+const selectedFavorites = ref([])
+const favoriteMap = ref({})
+
+const history = ref([])
+const historyLoading = ref(false)
+const historyPage = ref(1)
+const historyTotal = ref(0)
+const historyStats = ref(null)
+
+watch(currentUser, () => {
+  if (currentUser.value) {
+    loadFavorites()
+    loadHistoryStats()
+  } else {
+    favorites.value = []
+    favoriteMap.value = {}
+    history.value = []
+    historyStats.value = null
+  }
+})
+
 onMounted(async () => {
   try {
     const response = await api.getGrades()
@@ -294,6 +672,22 @@ onMounted(async () => {
   } catch (error) {
     console.error('加载年级数据失败:', error)
   }
+
+  const token = api.getToken()
+  if (token) {
+    try {
+      const response = await api.getCurrentUser()
+      currentUser.value = response.data.user
+    } catch (error) {
+      console.error('验证 token 失败:', error)
+      api.removeToken()
+    }
+  }
+
+  window.addEventListener('user:logout', () => {
+    currentUser.value = null
+    api.removeToken()
+  })
 })
 
 const generatePractice = async () => {
@@ -344,6 +738,25 @@ const generatePractice = async () => {
     }
 
     selectedCharacters.value = response.data.characters
+
+    if (currentUser.value) {
+      const foundIds = response.data.characters
+        .filter(c => c.found && c.id)
+        .map(c => c.id)
+      
+      if (foundIds.length > 0) {
+        const favStatus = {}
+        for (const id of foundIds) {
+          try {
+            const res = await api.checkFavorite(id)
+            favStatus[id] = res.data.is_favorite
+          } catch (e) {
+            favStatus[id] = false
+          }
+        }
+        favoriteMap.value = favStatus
+      }
+    }
 
     const previewResponse = await api.previewPractice({
       characters: response.data.characters,
@@ -402,6 +815,331 @@ const downloadPNG = async () => {
   
   img.src = url
 }
+
+const closeLoginModal = () => {
+  showLoginModal.value = false
+  loginError.value = ''
+  loginForm.value = { login_identifier: '', password: '' }
+}
+
+const closeRegisterModal = () => {
+  showRegisterModal.value = false
+  registerError.value = ''
+  registerErrors.value = {}
+  registerForm.value = { username: '', email: '', password: '', confirmPassword: '' }
+}
+
+const switchToRegister = () => {
+  closeLoginModal()
+  showRegisterModal.value = true
+}
+
+const switchToLogin = () => {
+  closeRegisterModal()
+  showLoginModal.value = true
+}
+
+const handleLogin = async () => {
+  if (!loginForm.value.login_identifier || !loginForm.value.password) {
+    loginError.value = '请输入用户名/邮箱和密码'
+    return
+  }
+
+  isLoggingIn.value = true
+  loginError.value = ''
+
+  try {
+    const response = await api.login(loginForm.value)
+    api.setToken(response.data.access_token)
+    currentUser.value = response.data.user
+    closeLoginModal()
+    alert('登录成功！')
+  } catch (error) {
+    loginError.value = error.response?.data?.error || '登录失败，请稍后重试'
+  } finally {
+    isLoggingIn.value = false
+  }
+}
+
+const handleRegister = async () => {
+  registerErrors.value = {}
+  registerError.value = ''
+
+  if (!registerForm.value.username) {
+    registerErrors.value.username = '请输入用户名'
+  }
+  if (!registerForm.value.email) {
+    registerErrors.value.email = '请输入邮箱'
+  }
+  if (!registerForm.value.password) {
+    registerErrors.value.password = '请输入密码'
+  } else if (registerForm.value.password.length < 6) {
+    registerErrors.value.password = '密码长度不能少于6位'
+  }
+  if (registerForm.value.password !== registerForm.value.confirmPassword) {
+    registerErrors.value.confirmPassword = '两次输入的密码不一致'
+  }
+
+  if (Object.keys(registerErrors.value).length > 0) {
+    return
+  }
+
+  isRegistering.value = true
+
+  try {
+    const response = await api.register({
+      username: registerForm.value.username,
+      email: registerForm.value.email,
+      password: registerForm.value.password
+    })
+    api.setToken(response.data.access_token)
+    currentUser.value = response.data.user
+    closeRegisterModal()
+    alert('注册成功！')
+  } catch (error) {
+    registerError.value = error.response?.data?.error || '注册失败，请稍后重试'
+  } finally {
+    isRegistering.value = false
+  }
+}
+
+const handleLogout = async () => {
+  try {
+    await api.logout()
+  } catch (error) {
+    console.error('登出失败:', error)
+  }
+  api.removeToken()
+  currentUser.value = null
+  showUserMenu.value = false
+  currentTab.value = null
+  alert('已退出登录')
+}
+
+const openTab = (tab) => {
+  currentTab.value = tab
+  showUserMenu.value = false
+  if (tab === 'favorites') {
+    loadFavorites()
+  } else if (tab === 'history') {
+    loadHistory()
+    loadHistoryStats()
+  }
+}
+
+const closeTab = () => {
+  currentTab.value = null
+}
+
+const loadFavorites = async (page = 1) => {
+  if (!currentUser.value) return
+  
+  favoritesLoading.value = true
+  favoritesPage.value = page
+
+  try {
+    const response = await api.getFavorites(page, 20)
+    favorites.value = response.data.favorites
+    favoritesTotal.value = response.data.total
+    
+    const newMap = { ...favoriteMap.value }
+    response.data.favorites.forEach(fav => {
+      newMap[fav.character.id] = true
+    })
+    favoriteMap.value = newMap
+  } catch (error) {
+    console.error('加载收藏失败:', error)
+  } finally {
+    favoritesLoading.value = false
+  }
+}
+
+const toggleFavoriteSelection = (charId) => {
+  const idx = selectedFavorites.value.indexOf(charId)
+  if (idx > -1) {
+    selectedFavorites.value.splice(idx, 1)
+  } else {
+    selectedFavorites.value.push(charId)
+  }
+}
+
+const toggleFavorite = async (charId) => {
+  if (!currentUser.value) {
+    showLoginModal.value = true
+    return
+  }
+
+  try {
+    if (favoriteMap.value[charId]) {
+      await api.removeFavorite(charId)
+      favoriteMap.value[charId] = false
+    } else {
+      await api.addFavorite(charId)
+      favoriteMap.value[charId] = true
+    }
+  } catch (error) {
+    console.error('操作收藏失败:', error)
+    alert('操作失败，请稍后重试')
+  }
+}
+
+const removeFavorite = async (charId) => {
+  try {
+    await api.removeFavorite(charId)
+    favoriteMap.value[charId] = false
+    loadFavorites(favoritesPage.value)
+  } catch (error) {
+    console.error('取消收藏失败:', error)
+    alert('操作失败，请稍后重试')
+  }
+}
+
+const batchAddFavorites = async () => {
+  const foundIds = selectedCharacters.value
+    .filter(c => c.found && c.id && !favoriteMap.value[c.id])
+    .map(c => c.id)
+
+  if (foundIds.length === 0) {
+    alert('没有可收藏的汉字')
+    return
+  }
+
+  try {
+    await api.batchAddFavorites(foundIds)
+    foundIds.forEach(id => {
+      favoriteMap.value[id] = true
+    })
+    alert(`成功收藏 ${foundIds.length} 个汉字`)
+  } catch (error) {
+    console.error('批量收藏失败:', error)
+    alert('操作失败，请稍后重试')
+  }
+}
+
+const batchRemoveFavorites = async () => {
+  if (selectedFavorites.value.length === 0) {
+    alert('请选择要取消收藏的汉字')
+    return
+  }
+
+  try {
+    await api.batchRemoveFavorites(selectedFavorites.value)
+    selectedFavorites.value.forEach(id => {
+      favoriteMap.value[id] = false
+    })
+    selectedFavorites.value = []
+    loadFavorites(favoritesPage.value)
+    alert('取消收藏成功')
+  } catch (error) {
+    console.error('批量取消收藏失败:', error)
+    alert('操作失败，请稍后重试')
+  }
+}
+
+const generateFromFavorites = () => {
+  const favChars = favorites.value.map(f => f.character.char)
+  if (favChars.length === 0) {
+    alert('没有收藏的汉字')
+    return
+  }
+  customText.value = favChars.join('')
+  mode.value = 'custom'
+  closeTab()
+}
+
+const loadHistory = async (page = 1) => {
+  if (!currentUser.value) return
+  
+  historyLoading.value = true
+  historyPage.value = page
+
+  try {
+    const response = await api.getHistory(page, 20)
+    history.value = response.data.history
+    historyTotal.value = response.data.total
+  } catch (error) {
+    console.error('加载历史记录失败:', error)
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+const loadHistoryStats = async () => {
+  if (!currentUser.value) return
+
+  try {
+    const response = await api.getHistoryStats()
+    historyStats.value = response.data.stats
+  } catch (error) {
+    console.error('加载历史统计失败:', error)
+  }
+}
+
+const formatTime = (timeStr) => {
+  if (!timeStr) return ''
+  const date = new Date(timeStr)
+  return date.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
+const getGridTypeName = (type) => {
+  const names = {
+    'tian': '田字格',
+    'mi': '米字格',
+    'fang': '方格'
+  }
+  return names[type] || type
+}
+
+const reuseHistory = (item) => {
+  const chars = item.characters.map(c => c.char).join('')
+  customText.value = chars
+  mode.value = 'custom'
+  
+  if (item.config) {
+    gridType.value = item.config.grid_type || 'tian'
+    charSize.value = item.config.char_size || 100
+    spacing.value = item.config.spacing || 10
+    isOutline.value = item.config.is_outline || false
+    showPinyin.value = item.config.show_pinyin !== false
+    cols.value = item.config.cols || 8
+    rows.value = item.config.rows || 10
+  }
+  
+  closeTab()
+}
+
+const deleteHistoryItem = async (historyId) => {
+  if (!confirm('确定要删除这条历史记录吗？')) return
+
+  try {
+    await api.deleteHistoryItem(historyId)
+    loadHistory(historyPage.value)
+    loadHistoryStats()
+  } catch (error) {
+    console.error('删除历史记录失败:', error)
+    alert('操作失败，请稍后重试')
+  }
+}
+
+const clearAllHistory = async () => {
+  if (!confirm('确定要清空所有历史记录吗？此操作不可恢复。')) return
+
+  try {
+    await api.clearHistory()
+    history.value = []
+    historyTotal.value = 0
+    loadHistoryStats()
+  } catch (error) {
+    console.error('清空历史记录失败:', error)
+    alert('操作失败，请稍后重试')
+  }
+}
 </script>
 
 <style scoped>
@@ -419,13 +1157,28 @@ const downloadPNG = async () => {
 }
 
 .header-content {
-  text-align: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.header-left {
+  text-align: left;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
 .logo {
-  font-size: 2rem;
+  font-size: 1.8rem;
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   color: white;
 }
 
@@ -434,9 +1187,143 @@ const downloadPNG = async () => {
 }
 
 .subtitle {
-  font-size: 1rem;
+  font-size: 0.9rem;
   opacity: 0.9;
   color: rgba(255, 255, 255, 0.9);
+  margin-bottom: 0;
+}
+
+.auth-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.welcome-text {
+  font-size: 0.9rem;
+}
+
+.user-menu {
+  position: relative;
+}
+
+.user-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  color: white;
+  cursor: pointer;
+}
+
+.user-avatar:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.btn-icon {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 8px;
+  background: var(--surface-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  min-width: 160px;
+  z-index: 100;
+}
+
+.dropdown-item {
+  width: 100%;
+  padding: 12px 16px;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  transition: var(--transition);
+}
+
+.dropdown-item:first-child {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.dropdown-item:last-child {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.dropdown-item:hover {
+  background: var(--background-color);
+}
+
+.dropdown-item.logout {
+  color: var(--error-color);
+}
+
+.dropdown-divider {
+  height: 1px;
+  background: var(--border-color);
+  margin: 4px 0;
+}
+
+.tab-nav {
+  background: var(--surface-color);
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+
+.tab-nav .container {
+  display: flex;
+  gap: 4px;
+  padding: 12px 20px;
+}
+
+.tab-item {
+  padding: 10px 20px;
+  background: var(--background-color);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.95rem;
+  transition: var(--transition);
+}
+
+.tab-item.active {
+  background: var(--primary-color);
+  color: white;
+}
+
+.tab-item:hover:not(.active) {
+  background: var(--border-color);
+}
+
+.tab-item.close-tab {
+  margin-left: auto;
+  background: var(--error-color);
+  color: white;
+}
+
+.tab-item.close-tab:hover {
+  background: #c0392b;
 }
 
 .main-content {
@@ -448,6 +1335,9 @@ const downloadPNG = async () => {
   display: grid;
   grid-template-columns: 380px 1fr;
   gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
 }
 
 .config-panel {
@@ -461,6 +1351,8 @@ const downloadPNG = async () => {
 }
 
 .divider {
+  height: 1px;
+  background-color: var(--border-color);
   margin: 20px 0;
 }
 
@@ -468,8 +1360,22 @@ const downloadPNG = async () => {
   margin-bottom: 16px;
 }
 
-.form-select, .form-textarea {
+.form-select, .form-textarea, .form-input {
   width: 100%;
+}
+
+.form-input {
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  outline: none;
+  transition: var(--transition);
+}
+
+.form-input:focus {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.1);
 }
 
 .form-textarea {
@@ -622,8 +1528,15 @@ const downloadPNG = async () => {
   border-top: 1px solid var(--border-color);
 }
 
-.characters-list h4 {
+.list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   margin-bottom: 12px;
+}
+
+.characters-list h4 {
+  margin-bottom: 0;
   font-size: 14px;
   color: var(--text-secondary);
 }
@@ -642,6 +1555,7 @@ const downloadPNG = async () => {
   background-color: var(--background-color);
   border-radius: var(--radius-sm);
   min-width: 50px;
+  position: relative;
 }
 
 .char-item.not-found {
@@ -665,27 +1579,228 @@ const downloadPNG = async () => {
   margin-top: 2px;
 }
 
-.footer {
-  padding: 20px 0;
-  text-align: center;
-  background-color: var(--surface-color);
-  border-top: 1px solid var(--border-color);
-  margin-top: auto;
+.fav-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-size: 12px;
+  opacity: 0.6;
+  transition: var(--transition);
 }
 
-.footer p {
-  font-size: 14px;
-  color: var(--text-secondary);
+.fav-btn:hover {
+  opacity: 1;
+  transform: scale(1.2);
+}
+
+.fav-btn.is-fav {
+  opacity: 1;
+}
+
+.favorites-page, .history-page {
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.page-header h2 {
   margin-bottom: 0;
 }
 
-@media (max-width: 1024px) {
-  .grid-container {
-    grid-template-columns: 1fr;
-  }
-  
-  .config-panel {
-    position: static;
-  }
+.favorites-actions, .history-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-</style>
+
+.history-stats {
+  display: flex;
+  gap: 24px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.stat-item {
+  padding: 4px 12px;
+  background: var(--background-color);
+  border-radius: var(--radius-sm);
+}
+
+.favorites-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+}
+
+.favorite-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--background-color);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: var(--transition);
+  border: 2px solid transparent;
+}
+
+.favorite-item:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+.favorite-item.selected {
+  border-color: var(--primary-color);
+  background: rgba(76, 175, 80, 0.05);
+}
+
+.favorite-checkbox {
+  display: flex;
+  align-items: center;
+}
+
+.favorite-checkbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary-color);
+}
+
+.favorite-char {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.favorite-char .char-text {
+  font-size: 28px;
+}
+
+.favorite-info {
+  flex: 1;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.remove-fav {
+  opacity: 0;
+  transition: var(--transition);
+  font-size: 16px;
+}
+
+.favorite-item:hover .remove-fav {
+  opacity: 1;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.history-item {
+  background: var(--background-color);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  transition: var(--transition);
+}
+
+.history-item:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+.history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.history-time {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.history-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn.small {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.btn.danger {
+  color: var(--error-color);
+  border-color: var(--error-color);
+}
+
+.btn.danger:hover {
+  background: var(--error-color);
+  color: white;
+}
+
+.history-chars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.char-badge {
+  padding: 8px 12px;
+  background: var(--surface-color);
+  border-radius: var(--radius-sm);
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.char-badge.not-found {
+  background: #FFF3F0;
+  color: var(--error-color);
+}
+
+.char-more {
+  padding: 8px 12px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.history-config {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.config-item {
+  padding: 4px 10px;
+  background: var(--surface-color);
+  border-radius: var(--radius-sm);
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color);
+}
+
+.page-info {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.modal-overlay {
+  position: fixed;
+  top:

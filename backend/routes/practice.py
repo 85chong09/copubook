@@ -1,10 +1,33 @@
 from flask import Blueprint, jsonify, request, make_response
-from models import db, Character, Grade, GradeCharacter
+from flask_jwt_extended import jwt_required, get_jwt_identity
+from models import db, Character, Grade, GradeCharacter, History
 import random
+import json
 
 bp = Blueprint('practice', __name__)
 
+def add_history_record(user_id, action, characters, config):
+    try:
+        characters_json = json.dumps(characters, ensure_ascii=False)
+        config_json = json.dumps(config, ensure_ascii=False) if config else None
+        
+        history = History(
+            user_id=user_id,
+            action=action,
+            characters=characters_json,
+            config=config_json
+        )
+        
+        db.session.add(history)
+        db.session.commit()
+        return history
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error adding history: {e}")
+        return None
+
 @bp.route('/api/practice/generate', methods=['POST'])
+@jwt_required(optional=True)
 def generate_practice():
     data = request.get_json()
     
@@ -91,6 +114,17 @@ def generate_practice():
             })
         else:
             result.append(char)
+    
+    user_id = get_jwt_identity()
+    if user_id:
+        history_chars = [{
+            'id': c.get('id'),
+            'char': c.get('char'),
+            'pinyin': c.get('pinyin'),
+            'found': c.get('found', True)
+        } for c in result]
+        
+        add_history_record(user_id, 'practice', history_chars, config)
     
     return jsonify({
         'characters': result,
