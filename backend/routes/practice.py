@@ -216,7 +216,7 @@ def add_history_record(user_id, action, characters, config):
 @bp.route('/api/practice/generate', methods=['POST'])
 @jwt_required(optional=True)
 def generate_practice():
-    data = request.get_json()
+    data = request.get_json() or {}
     
     mode = data.get('mode', 'grade')
     characters = []
