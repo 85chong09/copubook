@@ -3,6 +3,21 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from models import db, Character, Grade, GradeCharacter, History
 import random
 import json
+import os
+
+PINYIN_DATA = None
+PINYIN_DATA_PATH = os.path.join(os.path.dirname(__file__), '..', 'data', 'pinyin_complete.json')
+
+def load_pinyin_data():
+    global PINYIN_DATA
+    if PINYIN_DATA is None:
+        try:
+            with open(PINYIN_DATA_PATH, 'r', encoding='utf-8') as f:
+                PINYIN_DATA = json.load(f)
+        except Exception as e:
+            print(f"Error loading pinyin data: {e}")
+            PINYIN_DATA = {}
+    return PINYIN_DATA
 
 bp = Blueprint('practice', __name__)
 
@@ -67,6 +82,116 @@ def generate_math_question(operation, max_num=100, allow_negative=False):
         }
     
     return None
+
+def generate_pinyin_items(mode, count, categories=None, show_tones=True):
+    """生成拼音练习项"""
+    pinyin_data = load_pinyin_data()
+    items = []
+    
+    if mode == 'trace':
+        initials = pinyin_data.get('initials', [])
+        finals_single = pinyin_data.get('finals', {}).get('single', [])
+        finals_compound = pinyin_data.get('finals', {}).get('compound', [])
+        finals_special = pinyin_data.get('finals', {}).get('special', [])
+        finals_nasal_front = pinyin_data.get('finals', {}).get('nasal_front', [])
+        finals_nasal_back = pinyin_data.get('finals', {}).get('nasal_back', [])
+        overall = pinyin_data.get('overall', [])
+        
+        all_items = []
+        if not categories or 'initials' in categories:
+            all_items.extend([{'type': 'initial', **item} for item in initials])
+        if not categories or 'finals' in categories:
+            all_items.extend([{'type': 'final', **item} for item in finals_single])
+            all_items.extend([{'type': 'final', **item} for item in finals_compound])
+            all_items.extend([{'type': 'final', **item} for item in finals_special])
+            all_items.extend([{'type': 'final', **item} for item in finals_nasal_front])
+            all_items.extend([{'type': 'final', **item} for item in finals_nasal_back])
+        if not categories or 'overall' in categories:
+            all_items.extend([{'type': 'overall', **item} for item in overall])
+        
+        if len(all_items) == 0:
+            return []
+        
+        while len(items) < count:
+            item = random.choice(all_items)
+            items.append({
+                'pinyin': item['pinyin'],
+                'name': item.get('name', ''),
+                'type': item.get('type', 'initial'),
+                'category': item.get('category', 'initial'),
+                'found': True
+            })
+    
+    elif mode == 'combination':
+        combinations = pinyin_data.get('combinations', [])
+        if len(combinations) == 0:
+            return []
+        
+        while len(items) < count:
+            combo = random.choice(combinations)
+            if show_tones and combo.get('tones'):
+                tone_pinyin = random.choice(combo['tones'])
+                items.append({
+                    'pinyin': tone_pinyin,
+                    'initial': combo['initial'],
+                    'final': combo['final'],
+                    'base_pinyin': combo['pinyin'],
+                    'type': 'combination',
+                    'found': True
+                })
+            else:
+                items.append({
+                    'pinyin': combo['pinyin'],
+                    'initial': combo['initial'],
+                    'final': combo['final'],
+                    'type': 'combination',
+                    'found': True
+                })
+    
+    elif mode == 'writing':
+        combinations = pinyin_data.get('combinations', [])
+        initials = pinyin_data.get('initials', [])
+        finals_single = pinyin_data.get('finals', {}).get('single', [])
+        overall = pinyin_data.get('overall', [])
+        
+        all_writing_items = []
+        all_writing_items.extend([{'type': 'initial', **item} for item in initials])
+        all_writing_items.extend([{'type': 'final', **item} for item in finals_single])
+        all_writing_items.extend([{'type': 'overall', **item} for item in overall])
+        
+        if len(combinations) > 0:
+            for _ in range(min(count, len(combinations))):
+                combo = random.choice(combinations)
+                if show_tones and combo.get('tones'):
+                    tone_pinyin = random.choice(combo['tones'])
+                    all_writing_items.append({
+                        'type': 'combination',
+                        'pinyin': tone_pinyin,
+                        'initial': combo['initial'],
+                        'final': combo['final']
+                    })
+                else:
+                    all_writing_items.append({
+                        'type': 'combination',
+                        'pinyin': combo['pinyin'],
+                        'initial': combo['initial'],
+                        'final': combo['final']
+                    })
+        
+        while len(items) < count and len(all_writing_items) > 0:
+            if len(all_writing_items) > 0:
+                item = random.choice(all_writing_items)
+                items.append({
+                    'pinyin': item['pinyin'],
+                    'type': item.get('type', 'initial'),
+                    'initial': item.get('initial'),
+                    'final': item.get('final'),
+                    'found': True
+                })
+            else:
+                break
+    
+    return items[:count]
 
 def add_history_record(user_id, action, characters, config):
     try:
@@ -174,6 +299,22 @@ def generate_practice():
         
         characters = questions
     
+    elif mode == 'pinyin':
+        pinyin_mode = data.get('pinyin_mode', 'trace')
+        count = data.get('count', 20)
+        categories = data.get('categories', None)
+        show_tones = data.get('show_tones', True)
+        
+        if pinyin_mode not in ['trace', 'combination', 'writing']:
+            return jsonify({'error': '无效的拼音练习模式'}), 400
+        
+        pinyin_items = generate_pinyin_items(pinyin_mode, count, categories, show_tones)
+        
+        if len(pinyin_items) == 0:
+            return jsonify({'error': '生成拼音练习失败，请检查数据'}), 500
+        
+        characters = pinyin_items
+    
     else:
         return jsonify({'error': '无效的生成模式'}), 400
     
@@ -190,6 +331,20 @@ def generate_practice():
             'show_answer': data.get('show_answer', False),
             'cols': data.get('cols', 3),
             'rows': data.get('rows', 8)
+        }
+    elif mode == 'pinyin':
+        config = {
+            'mode': 'pinyin',
+            'pinyin_mode': data.get('pinyin_mode', 'trace'),
+            'count': data.get('count', 20),
+            'categories': data.get('categories'),
+            'show_tones': data.get('show_tones', True),
+            'grid_type': data.get('grid_type', 'tian'),
+            'char_size': data.get('char_size', 100),
+            'spacing': data.get('spacing', 10),
+            'is_outline': data.get('is_outline', False),
+            'cols': data.get('cols', 8),
+            'rows': data.get('rows', 10)
         }
     else:
         config = {
@@ -260,6 +415,8 @@ def preview_practice():
     
     if mode == 'math':
         svg_content = generate_math_svg_preview(display_items, config, cols, rows)
+    elif mode == 'pinyin':
+        svg_content = generate_pinyin_svg_preview(display_items, config, cols, rows)
     else:
         svg_content = generate_svg_preview(display_items, config, cols, rows)
     
@@ -468,3 +625,70 @@ def draw_vertical_question(svg_parts, question, x, y, size, show_answer):
                         f'font-family="Arial, sans-serif" '
                         f'font-size="{font_size}" '
                         f'fill="{text_color}">{answer_str}</text>')
+
+def generate_pinyin_svg_preview(pinyin_items, config, cols, rows):
+    char_size = config.get('char_size', 100)
+    spacing = config.get('spacing', 10)
+    grid_type = config.get('grid_type', 'tian')
+    is_outline = config.get('is_outline', False)
+    pinyin_mode = config.get('pinyin_mode', 'trace')
+    
+    cell_width = char_size + spacing
+    cell_height = char_size + spacing + 20
+    
+    total_width = cell_width * cols
+    total_height = cell_height * rows
+    
+    svg_parts = []
+    svg_parts.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_width}" height="{total_height}" viewBox="0 0 {total_width} {total_height}">')
+    svg_parts.append(f'<rect x="0" y="0" width="{total_width}" height="{total_height}" fill="white"/>')
+    
+    for row in range(rows):
+        for col in range(cols):
+            idx = row * cols + col
+            if idx >= len(pinyin_items):
+                continue
+            
+            pinyin_data = pinyin_items[idx]
+            if not pinyin_data:
+                continue
+            
+            pinyin_text = pinyin_data.get('pinyin', '')
+            pinyin_type = pinyin_data.get('type', 'initial')
+            pinyin_name = pinyin_data.get('name', '')
+            
+            x = col * cell_width + spacing / 2
+            y = row * cell_height + spacing / 2 + 20
+            
+            draw_grid(svg_parts, x, y, char_size, grid_type)
+            
+            if pinyin_text:
+                fill_style = "none" if is_outline else "#333333"
+                stroke_style = "#999999" if is_outline else "none"
+                
+                pinyin_len = len(pinyin_text)
+                if pinyin_len <= 2:
+                    font_scale = 0.6
+                elif pinyin_len <= 4:
+                    font_scale = 0.5
+                else:
+                    font_scale = 0.4
+                
+                svg_parts.append(f'<text x="{x + char_size/2}" y="{y + char_size * 0.65}" '
+                                f'font-family="Arial, sans-serif" '
+                                f'font-size="{char_size * font_scale}" '
+                                f'font-weight="bold" '
+                                f'text-anchor="middle" '
+                                f'fill="{fill_style}" '
+                                f'stroke="{stroke_style}" '
+                                f'stroke-width="0.5">{pinyin_text}</text>')
+            
+            if pinyin_name:
+                svg_parts.append(f'<text x="{x + char_size/2}" y="{y + char_size + 15}" '
+                                f'font-family="KaiTi, STKaiti, SimKai, 楷体_GB2312, 楷体" '
+                                f'font-size="{char_size * 0.2}" '
+                                f'text-anchor="middle" '
+                                f'fill="#888888">{pinyin_name}</text>')
+    
+    svg_parts.append('</svg>')
+    return ''.join(svg_parts)

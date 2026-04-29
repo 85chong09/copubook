@@ -233,6 +233,12 @@
                 汉字字帖
               </div>
               <div 
+                :class="['toggle-item', { active: practiceType === 'pinyin' }]"
+                @click="practiceType = 'pinyin'"
+              >
+                拼音练习
+              </div>
+              <div 
                 :class="['toggle-item', { active: practiceType === 'math' }]"
                 @click="practiceType = 'math'"
               >
@@ -422,6 +428,165 @@
                 class="slider"
               >
             </div>
+            </template>
+
+            <template v-else-if="practiceType === 'pinyin'">
+              <div class="divider"></div>
+              <h3>练习模式</h3>
+              <div class="toggle-group">
+                <div 
+                  :class="['toggle-item', { active: pinyinMode === 'trace' }]"
+                  @click="pinyinMode = 'trace'"
+                >
+                  声母韵母描红
+                </div>
+                <div 
+                  :class="['toggle-item', { active: pinyinMode === 'combination' }]"
+                  @click="pinyinMode = 'combination'"
+                >
+                  拼音组合练习
+                </div>
+                <div 
+                  :class="['toggle-item', { active: pinyinMode === 'writing' }]"
+                  @click="pinyinMode = 'writing'"
+                >
+                  拼音书写练习
+                </div>
+              </div>
+
+              <div v-if="pinyinMode === 'trace'" class="form-section">
+                <div class="divider"></div>
+                <h3>描红类型</h3>
+                <div class="form-group">
+                  <div class="checkbox-item">
+                    <input type="checkbox" id="pinyinInitials" v-model="pinyinCategories" value="initials">
+                    <label for="pinyinInitials">声母 (23个)</label>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <div class="checkbox-item">
+                    <input type="checkbox" id="pinyinFinals" v-model="pinyinCategories" value="finals">
+                    <label for="pinyinFinals">韵母 (24个)</label>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <div class="checkbox-item">
+                    <input type="checkbox" id="pinyinOverall" v-model="pinyinCategories" value="overall">
+                    <label for="pinyinOverall">整体认读音节 (16个)</label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+              <h3>字帖样式</h3>
+              
+              <div class="form-group">
+                <label class="label">格线样式</label>
+                <div class="grid-options">
+                  <div 
+                    :class="['grid-option', { selected: gridType === 'tian' }]"
+                    @click="gridType = 'tian'"
+                  >
+                    <svg class="grid-preview" viewBox="0 0 40 40">
+                      <rect x="2" y="2" width="36" height="36" fill="none" stroke="#ccc" stroke-width="1"/>
+                      <line x1="20" y1="2" x2="20" y2="38" stroke="#ddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+                      <line x1="2" y1="20" x2="38" y2="20" stroke="#ddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+                    </svg>
+                    <span>田字格</span>
+                  </div>
+                  <div 
+                    :class="['grid-option', { selected: gridType === 'mi' }]"
+                    @click="gridType = 'mi'"
+                  >
+                    <svg class="grid-preview" viewBox="0 0 40 40">
+                      <rect x="2" y="2" width="36" height="36" fill="none" stroke="#ccc" stroke-width="1"/>
+                      <line x1="20" y1="2" x2="20" y2="38" stroke="#ddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+                      <line x1="2" y1="20" x2="38" y2="20" stroke="#ddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+                      <line x1="2" y1="2" x2="38" y2="38" stroke="#ddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+                      <line x1="38" y1="2" x2="2" y2="38" stroke="#ddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+                    </svg>
+                    <span>米字格</span>
+                  </div>
+                  <div 
+                    :class="['grid-option', { selected: gridType === 'fang' }]"
+                    @click="gridType = 'fang'"
+                  >
+                    <svg class="grid-preview" viewBox="0 0 40 40">
+                      <rect x="2" y="2" width="36" height="36" fill="none" stroke="#ccc" stroke-width="1"/>
+                    </svg>
+                    <span>方格</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="label">字体大小 ({{ charSize }}px)</label>
+                <input 
+                  type="range" 
+                  v-model="charSize" 
+                  min="60" 
+                  max="150" 
+                  class="slider"
+                >
+              </div>
+
+              <div class="form-group">
+                <label class="label">间距 ({{ spacing }}px)</label>
+                <input 
+                  type="range" 
+                  v-model="spacing" 
+                  min="5" 
+                  max="30" 
+                  class="slider"
+                >
+              </div>
+
+              <div class="form-group">
+                <div class="checkbox-item">
+                  <input type="checkbox" id="pinyinOutline" v-model="isOutline">
+                  <label for="pinyinOutline">空心字（描红模式）</label>
+                </div>
+              </div>
+
+              <div v-if="pinyinMode === 'combination' || pinyinMode === 'writing'" class="form-group">
+                <div class="checkbox-item">
+                  <input type="checkbox" id="showTones" v-model="showTones">
+                  <label for="showTones">显示声调</label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="label">生成数量 ({{ charCount }})</label>
+                <input 
+                  type="range" 
+                  v-model="charCount" 
+                  min="5" 
+                  max="50" 
+                  class="slider"
+                >
+              </div>
+
+              <div class="form-group">
+                <label class="label">每页列数 ({{ cols }})</label>
+                <input 
+                  type="range" 
+                  v-model="cols" 
+                  min="4" 
+                  max="12" 
+                  class="slider"
+                >
+              </div>
+
+              <div class="form-group">
+                <label class="label">每页行数 ({{ rows }})</label>
+                <input 
+                  type="range" 
+                  v-model="rows" 
+                  min="5" 
+                  max="15" 
+                  class="slider"
+                >
+              </div>
             </template>
 
             <template v-else-if="practiceType === 'math'">
@@ -758,6 +923,10 @@ const showAnswer = ref(false)
 const mathCols = ref(3)
 const mathRows = ref(8)
 
+const pinyinMode = ref('trace')
+const pinyinCategories = ref(['initials', 'finals', 'overall'])
+const showTones = ref(true)
+
 const toggleOperation = (op) => {
   const idx = selectedOperations.value.indexOf(op)
   if (idx > -1) {
@@ -878,6 +1047,26 @@ const generatePractice = async () => {
         spacing: spacing.value,
         cols: mathCols.value,
         rows: mathRows.value
+      })
+    } else if (practiceType.value === 'pinyin') {
+      if (pinyinMode.value === 'trace' && pinyinCategories.value.length === 0) {
+        alert('请至少选择一种描红类型')
+        isGenerating.value = false
+        return
+      }
+
+      response = await api.generatePractice({
+        mode: 'pinyin',
+        pinyin_mode: pinyinMode.value,
+        count: charCount.value,
+        categories: pinyinCategories.value.length > 0 ? pinyinCategories.value : null,
+        show_tones: showTones.value,
+        grid_type: gridType.value,
+        char_size: charSize.value,
+        spacing: spacing.value,
+        is_outline: isOutline.value,
+        cols: cols.value,
+        rows: rows.value
       })
     } else {
       const config = {
