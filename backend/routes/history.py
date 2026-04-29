@@ -8,7 +8,7 @@ bp = Blueprint('history', __name__)
 @bp.route('/api/history', methods=['GET'])
 @jwt_required()
 def get_history():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 20, type=int)
     action = request.args.get('action', None, type=str)
@@ -44,7 +44,7 @@ def get_history():
 @bp.route('/api/history', methods=['POST'])
 @jwt_required()
 def add_history():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     data = request.get_json()
     
     if not data:
@@ -88,7 +88,7 @@ def add_history():
 @bp.route('/api/history/<int:history_id>', methods=['GET'])
 @jwt_required()
 def get_history_item(history_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     
     history = History.query.filter_by(id=history_id, user_id=user_id).first()
     
@@ -110,7 +110,7 @@ def get_history_item(history_id):
 @bp.route('/api/history/<int:history_id>', methods=['DELETE'])
 @jwt_required()
 def delete_history_item(history_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     
     history = History.query.filter_by(id=history_id, user_id=user_id).first()
     
@@ -128,7 +128,7 @@ def delete_history_item(history_id):
 @bp.route('/api/history', methods=['DELETE'])
 @jwt_required()
 def clear_history():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     action = request.args.get('action', None, type=str)
     
     query = History.query.filter_by(user_id=user_id)
@@ -150,7 +150,7 @@ def clear_history():
 @bp.route('/api/history/stats', methods=['GET'])
 @jwt_required()
 def get_history_stats():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     
     total_count = History.query.filter_by(user_id=user_id).count()
     

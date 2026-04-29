@@ -7,7 +7,7 @@ bp = Blueprint('favorites', __name__)
 @bp.route('/api/favorites', methods=['GET'])
 @jwt_required()
 def get_favorites():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 20, type=int)
     
@@ -44,7 +44,7 @@ def get_favorites():
 @bp.route('/api/favorites/<int:char_id>', methods=['GET'])
 @jwt_required()
 def check_favorite(char_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     
     favorite = Favorite.query.filter_by(
         user_id=user_id,
@@ -59,7 +59,7 @@ def check_favorite(char_id):
 @bp.route('/api/favorites', methods=['POST'])
 @jwt_required()
 def add_favorite():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     data = request.get_json()
     
     if not data or 'character_id' not in data:
@@ -112,7 +112,7 @@ def add_favorite():
 @bp.route('/api/favorites/<int:char_id>', methods=['DELETE'])
 @jwt_required()
 def remove_favorite(char_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     
     favorite = Favorite.query.filter_by(
         user_id=user_id,
@@ -133,7 +133,7 @@ def remove_favorite(char_id):
 @bp.route('/api/favorites/batch', methods=['POST'])
 @jwt_required()
 def batch_add_favorites():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     data = request.get_json()
     
     if not data or 'character_ids' not in data:
@@ -179,7 +179,7 @@ def batch_add_favorites():
 @bp.route('/api/favorites/batch', methods=['DELETE'])
 @jwt_required()
 def batch_remove_favorites():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     data = request.get_json()
     
     if not data or 'character_ids' not in data:

@@ -50,7 +50,7 @@ def register():
     db.session.commit()
     
     access_token = create_access_token(
-        identity=user.id,
+        identity=str(user.id),
         expires_delta=timedelta(days=7)
     )
     
@@ -83,7 +83,7 @@ def login():
         return jsonify({'error': '用户名/邮箱或密码错误'}), 401
     
     access_token = create_access_token(
-        identity=user.id,
+        identity=str(user.id),
         expires_delta=timedelta(days=7)
     )
     
@@ -103,7 +103,7 @@ def logout():
 @bp.route('/api/auth/me', methods=['GET'])
 @jwt_required()
 def get_current_user():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     user = User.query.get(user_id)
     
     if not user:
@@ -116,7 +116,7 @@ def get_current_user():
 @bp.route('/api/auth/me', methods=['PUT'])
 @jwt_required()
 def update_current_user():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     user = User.query.get(user_id)
     
     if not user:

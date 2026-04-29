@@ -416,6 +416,7 @@ def generate_practice():
         
         user_id = get_jwt_identity()
         if user_id:
+            user_id = int(user_id)
             history_chars = [{
                 'id': c.get('id'),
                 'char': c.get('char'),
