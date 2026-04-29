@@ -221,180 +221,225 @@ def generate_practice():
     mode = data.get('mode', 'grade')
     characters = []
     
-    if mode == 'grade':
-        grade_id = data.get('grade_id')
-        if not grade_id:
-            return jsonify({'error': '请选择年级'}), 400
-        
-        count = data.get('count', 20)
-        
-        query = db.session.query(Character).join(
-            GradeCharacter, Character.id == GradeCharacter.character_id
-        ).filter(GradeCharacter.grade_id == grade_id)
-        
-        all_chars = query.all()
-        if len(all_chars) == 0:
-            return jsonify({'error': '该年级暂无生字'}), 404
-        
-        if count > len(all_chars):
-            count = len(all_chars)
-        
-        characters = random.sample(all_chars, count)
-    
-    elif mode == 'random':
-        count = data.get('count', 20)
-        grade_id = data.get('grade_id', None)
-        
-        query = db.session.query(Character)
-        if grade_id:
-            query = query.join(
+    try:
+        if mode == 'grade':
+            grade_id = data.get('grade_id')
+            if not grade_id:
+                return jsonify({'error': '请选择年级'}), 400
+            
+            try:
+                grade_id = int(grade_id)
+            except (TypeError, ValueError):
+                return jsonify({'error': '无效的年级ID'}), 400
+            
+            count = data.get('count', 20)
+            try:
+                count = int(count)
+            except (TypeError, ValueError):
+                count = 20
+            
+            query = db.session.query(Character).join(
                 GradeCharacter, Character.id == GradeCharacter.character_id
             ).filter(GradeCharacter.grade_id == grade_id)
+            
+            all_chars = query.all()
+            if len(all_chars) == 0:
+                return jsonify({'error': '该年级暂无生字'}), 404
+            
+            if count > len(all_chars):
+                count = len(all_chars)
+            
+            characters = random.sample(all_chars, count)
         
-        all_chars = query.all()
-        if len(all_chars) == 0:
-            return jsonify({'error': '暂无可用生字'}), 404
+        elif mode == 'random':
+            count = data.get('count', 20)
+            try:
+                count = int(count)
+            except (TypeError, ValueError):
+                count = 20
+            
+            grade_id = data.get('grade_id', None)
+            if grade_id:
+                try:
+                    grade_id = int(grade_id)
+                except (TypeError, ValueError):
+                    grade_id = None
+            
+            query = db.session.query(Character)
+            if grade_id:
+                query = query.join(
+                    GradeCharacter, Character.id == GradeCharacter.character_id
+                ).filter(GradeCharacter.grade_id == grade_id)
+            
+            all_chars = query.all()
+            if len(all_chars) == 0:
+                return jsonify({'error': '暂无可用生字'}), 404
+            
+            if count > len(all_chars):
+                count = len(all_chars)
+            
+            characters = random.sample(all_chars, count)
         
-        if count > len(all_chars):
-            count = len(all_chars)
+        elif mode == 'custom':
+            char_list = data.get('chars', [])
+            if not char_list:
+                return jsonify({'error': '请输入汉字'}), 400
+            
+            for char_text in char_list:
+                character = Character.query.filter(Character.char == char_text).first()
+                if character:
+                    characters.append(character)
+                else:
+                    characters.append({'char': char_text, 'found': False})
         
-        characters = random.sample(all_chars, count)
+        elif mode == 'math':
+            operations = data.get('operations', ['add'])
+            count = data.get('count', 20)
+            try:
+                count = int(count)
+            except (TypeError, ValueError):
+                count = 20
+            
+            max_num = data.get('max_num', 100)
+            try:
+                max_num = int(max_num)
+            except (TypeError, ValueError):
+                max_num = 100
+            
+            allow_negative = data.get('allow_negative', False)
+            layout = data.get('layout', 'horizontal')
+            
+            if not operations or len(operations) == 0:
+                return jsonify({'error': '请至少选择一种运算类型'}), 400
+            
+            if len(operations) > 2:
+                return jsonify({'error': '最多只能选择两种运算类型混合'}), 400
+            
+            for op in operations:
+                if op not in OPERATION_TYPES:
+                    return jsonify({'error': f'无效的运算类型: {op}'}), 400
+            
+            questions = []
+            for _ in range(count):
+                selected_op = random.choice(operations)
+                question = generate_math_question(selected_op, max_num, allow_negative)
+                if question:
+                    question['layout'] = layout
+                    questions.append(question)
+            
+            characters = questions
+        
+        elif mode == 'pinyin':
+            pinyin_mode = data.get('pinyin_mode', 'trace')
+            count = data.get('count', 20)
+            try:
+                count = int(count)
+            except (TypeError, ValueError):
+                count = 20
+            
+            categories = data.get('categories', None)
+            show_tones = data.get('show_tones', True)
+            
+            if pinyin_mode not in ['trace', 'combination', 'writing']:
+                return jsonify({'error': '无效的拼音练习模式'}), 400
+            
+            pinyin_items = generate_pinyin_items(pinyin_mode, count, categories, show_tones)
+            
+            if len(pinyin_items) == 0:
+                return jsonify({'error': '生成拼音练习失败，请检查数据'}), 500
+            
+            characters = pinyin_items
+        
+        else:
+            return jsonify({'error': '无效的生成模式'}), 400
+        
+        if mode == 'math':
+            config = {
+                'mode': 'math',
+                'operations': data.get('operations', ['add']),
+                'count': data.get('count', 20),
+                'max_num': data.get('max_num', 100),
+                'allow_negative': data.get('allow_negative', False),
+                'layout': data.get('layout', 'horizontal'),
+                'char_size': data.get('char_size', 100),
+                'spacing': data.get('spacing', 10),
+                'show_answer': data.get('show_answer', False),
+                'cols': data.get('cols', 3),
+                'rows': data.get('rows', 8)
+            }
+        elif mode == 'pinyin':
+            config = {
+                'mode': 'pinyin',
+                'pinyin_mode': data.get('pinyin_mode', 'trace'),
+                'count': data.get('count', 20),
+                'categories': data.get('categories'),
+                'show_tones': data.get('show_tones', True),
+                'grid_type': data.get('grid_type', 'tian'),
+                'char_size': data.get('char_size', 100),
+                'spacing': data.get('spacing', 10),
+                'is_outline': data.get('is_outline', False),
+                'cols': data.get('cols', 8),
+                'rows': data.get('rows', 10)
+            }
+        else:
+            config = {
+                'mode': 'chinese',
+                'grid_type': data.get('grid_type', 'tian'),
+                'char_size': data.get('char_size', 100),
+                'spacing': data.get('spacing', 10),
+                'is_outline': data.get('is_outline', False),
+                'show_pinyin': data.get('show_pinyin', True),
+                'show_stroke_order': data.get('show_stroke_order', False),
+                'cols': data.get('cols', 8),
+                'rows': data.get('rows', 10)
+            }
+        
+        result = []
+        if mode == 'math':
+            result = characters
+        else:
+            for char in characters:
+                if hasattr(char, 'id'):
+                    result.append({
+                        'id': char.id,
+                        'char': char.char,
+                        'pinyin': char.pinyin,
+                        'stroke_count': char.stroke_count,
+                        'strokes': [{
+                            'order': s.stroke_order,
+                            'name': s.stroke_name
+                        } for s in char.strokes] if hasattr(char, 'strokes') else [],
+                        'found': True
+                    })
+                else:
+                    result.append(char)
+        
+        user_id = get_jwt_identity()
+        if user_id:
+            history_chars = [{
+                'id': c.get('id'),
+                'char': c.get('char'),
+                'pinyin': c.get('pinyin'),
+                'found': c.get('found', True)
+            } for c in result]
+            
+            add_history_record(user_id, 'practice', history_chars, config)
+        
+        return jsonify({
+            'characters': result,
+            'config': config,
+            'total': len(result)
+        })
     
-    elif mode == 'custom':
-        char_list = data.get('chars', [])
-        if not char_list:
-            return jsonify({'error': '请输入汉字'}), 400
-        
-        for char_text in char_list:
-            character = Character.query.filter(Character.char == char_text).first()
-            if character:
-                characters.append(character)
-            else:
-                characters.append({'char': char_text, 'found': False})
-    
-    elif mode == 'math':
-        operations = data.get('operations', ['add'])
-        count = data.get('count', 20)
-        max_num = data.get('max_num', 100)
-        allow_negative = data.get('allow_negative', False)
-        layout = data.get('layout', 'horizontal')
-        
-        if not operations or len(operations) == 0:
-            return jsonify({'error': '请至少选择一种运算类型'}), 400
-        
-        if len(operations) > 2:
-            return jsonify({'error': '最多只能选择两种运算类型混合'}), 400
-        
-        for op in operations:
-            if op not in OPERATION_TYPES:
-                return jsonify({'error': f'无效的运算类型: {op}'}), 400
-        
-        questions = []
-        for _ in range(count):
-            selected_op = random.choice(operations)
-            question = generate_math_question(selected_op, max_num, allow_negative)
-            if question:
-                question['layout'] = layout
-                questions.append(question)
-        
-        characters = questions
-    
-    elif mode == 'pinyin':
-        pinyin_mode = data.get('pinyin_mode', 'trace')
-        count = data.get('count', 20)
-        categories = data.get('categories', None)
-        show_tones = data.get('show_tones', True)
-        
-        if pinyin_mode not in ['trace', 'combination', 'writing']:
-            return jsonify({'error': '无效的拼音练习模式'}), 400
-        
-        pinyin_items = generate_pinyin_items(pinyin_mode, count, categories, show_tones)
-        
-        if len(pinyin_items) == 0:
-            return jsonify({'error': '生成拼音练习失败，请检查数据'}), 500
-        
-        characters = pinyin_items
-    
-    else:
-        return jsonify({'error': '无效的生成模式'}), 400
-    
-    if mode == 'math':
-        config = {
-            'mode': 'math',
-            'operations': data.get('operations', ['add']),
-            'count': data.get('count', 20),
-            'max_num': data.get('max_num', 100),
-            'allow_negative': data.get('allow_negative', False),
-            'layout': data.get('layout', 'horizontal'),
-            'char_size': data.get('char_size', 100),
-            'spacing': data.get('spacing', 10),
-            'show_answer': data.get('show_answer', False),
-            'cols': data.get('cols', 3),
-            'rows': data.get('rows', 8)
-        }
-    elif mode == 'pinyin':
-        config = {
-            'mode': 'pinyin',
-            'pinyin_mode': data.get('pinyin_mode', 'trace'),
-            'count': data.get('count', 20),
-            'categories': data.get('categories'),
-            'show_tones': data.get('show_tones', True),
-            'grid_type': data.get('grid_type', 'tian'),
-            'char_size': data.get('char_size', 100),
-            'spacing': data.get('spacing', 10),
-            'is_outline': data.get('is_outline', False),
-            'cols': data.get('cols', 8),
-            'rows': data.get('rows', 10)
-        }
-    else:
-        config = {
-            'mode': 'chinese',
-            'grid_type': data.get('grid_type', 'tian'),
-            'char_size': data.get('char_size', 100),
-            'spacing': data.get('spacing', 10),
-            'is_outline': data.get('is_outline', False),
-            'show_pinyin': data.get('show_pinyin', True),
-            'show_stroke_order': data.get('show_stroke_order', False),
-            'cols': data.get('cols', 8),
-            'rows': data.get('rows', 10)
-        }
-    
-    result = []
-    if mode == 'math':
-        result = characters
-    else:
-        for char in characters:
-            if hasattr(char, 'id'):
-                result.append({
-                    'id': char.id,
-                    'char': char.char,
-                    'pinyin': char.pinyin,
-                    'stroke_count': char.stroke_count,
-                    'strokes': [{
-                        'order': s.stroke_order,
-                        'name': s.stroke_name
-                    } for s in char.strokes] if hasattr(char, 'strokes') else [],
-                    'found': True
-                })
-            else:
-                result.append(char)
-    
-    user_id = get_jwt_identity()
-    if user_id:
-        history_chars = [{
-            'id': c.get('id'),
-            'char': c.get('char'),
-            'pinyin': c.get('pinyin'),
-            'found': c.get('found', True)
-        } for c in result]
-        
-        add_history_record(user_id, 'practice', history_chars, config)
-    
-    return jsonify({
-        'characters': result,
-        'config': config,
-        'total': len(result)
-    })
+    except Exception as e:
+        import traceback
+        error_details = traceback.format_exc()
+        print(f"Error in generate_practice: {error_details}")
+        db.session.rollback()
+        return jsonify({
+            'error': '生成练习失败',
+            'details': str(e)
+        }), 500
 
 @bp.route('/api/practice/preview', methods=['POST'])
 def preview_practice():
